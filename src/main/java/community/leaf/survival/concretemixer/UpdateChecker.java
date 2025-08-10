@@ -1,5 +1,5 @@
 /*
- * Copyright © 2022-2024, RezzedUp and Contributors <https://github.com/LeafCommunity/ConcreteMixer>
+ * Copyright © 2022-2025, RezzedUp and Contributors <https://github.com/LeafCommunity/ConcreteMixer>
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -16,9 +16,9 @@ import com.uwyn.urlencoder.UrlEncoder;
 import community.leaf.evergreen.bukkit.versions.MinecraftVersion;
 import community.leaf.survival.concretemixer.util.Strings;
 import community.leaf.survival.concretemixer.util.Versions;
-import community.leaf.tasks.TaskContext;
+import community.leaf.survival.concretemixer.util.folia.FoliaRunnable;
+import community.leaf.survival.concretemixer.util.folia.SchedulerUtils;
 import net.md_5.bungee.api.ChatColor;
-import org.bukkit.scheduler.BukkitTask;
 import pl.tlinkowski.annotation.basic.NullOr;
 
 import java.net.URI;
@@ -40,7 +40,7 @@ public class UpdateChecker {
 	private final String userAgent;
 	private final URI modrinthProjectVersionsUri;
 	
-	private @NullOr TaskContext<BukkitTask> task;
+	private @NullOr FoliaRunnable runnable;
 	private volatile @NullOr Version latestAvailableVersion;
 	
 	public UpdateChecker(ConcreteMixerPlugin plugin) {
@@ -60,7 +60,7 @@ public class UpdateChecker {
 	}
 	
 	public boolean isRunningUpdateCheckTask() {
-		return task != null && !task.isCancelled();
+		return runnable != null && !runnable.isCancelled();
 	}
 	
 	public Optional<Version> latestAvailableVersion() {
@@ -82,16 +82,22 @@ public class UpdateChecker {
 	}
 	
 	public void end() {
-		if (task != null) {
-			task.cancel();
+		if (runnable != null) {
+			runnable.cancel();
 		}
 	}
 	
 	public void reload() {
 		if (plugin.config().getOrDefault(Config.UPDATES)) {
-			if (task == null || task.isCancelled()) {
-				int duration = ThreadLocalRandom.current().nextInt(6, 12);
-				this.task = plugin.async().delay(10).ticks().every(duration).hours().run(this::checkForUpdates);
+			if (runnable == null || runnable.isCancelled()) {
+				long duration = ThreadLocalRandom.current().nextInt(6, 12)*1000L*60L*60L;
+				runnable = new FoliaRunnable() {
+					@Override
+					public void run() {
+						checkForUpdates();
+					}
+				};
+				SchedulerUtils.runTaskTimerAsynchronously(runnable, 10, duration);
 			}
 		} else {
 			latestAvailableVersion = null;
@@ -166,8 +172,8 @@ public class UpdateChecker {
 			this.latestAvailableVersion = latest;
 		} catch (Exception ignored) {
 		}
-		
-		plugin.sync().run(this::notifyConsoleIfUpdateAvailable);
+
+		SchedulerUtils.runTaskAsynchronously(this::notifyConsoleIfUpdateAvailable);
 	}
 	
 	private void print(String text) {

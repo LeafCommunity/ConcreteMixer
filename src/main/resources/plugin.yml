@@ -3,6 +3,7 @@ name: ${project.name}
 version: ${project.version}
 api-version: 1.17
 softdepend: [ GriefPrevention ]
+folia-supported: true
 
 authors: [ RezzedUp ]
 description: ${project.description}

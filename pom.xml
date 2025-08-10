@@ -36,6 +36,10 @@
       <id>spigot-repo</id>
       <url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
     </repository>
+		<repository>
+			<id>papermc</id>
+			<url>https://repo.papermc.io/repository/maven-public/</url>
+		</repository>
   </repositories>
   
   <dependencies>
@@ -46,6 +50,13 @@
       <version>1.21.3-R0.1-SNAPSHOT</version>
       <scope>provided</scope>
     </dependency>
+		<!-- Folia API (via papermc) -->
+		<dependency>
+			<groupId>dev.folia</groupId>
+			<artifactId>folia-api</artifactId>
+			<version>1.21.4-R0.1-SNAPSHOT</version>
+			<scope>provided</scope>
+		</dependency>
 		<!-- XSeries -->
 		<!-- https://github.com/CryptoMorin/XSeries/ -->
 		<dependency>
@@ -91,12 +102,6 @@
     <dependency>
       <groupId>community.leaf.evergreen</groupId>
       <artifactId>bukkit-server-version</artifactId>
-      <version>0.0.2</version>
-    </dependency>
-    <!-- LeafCommunity Tasks (via jitpack.io) -->
-    <dependency>
-      <groupId>community.leaf.tasks</groupId>
-      <artifactId>tasks-bukkit</artifactId>
       <version>0.0.2</version>
     </dependency>
     <!-- bStats (via maven-central) -->

@@ -1,5 +1,5 @@
 /*
- * Copyright © 2022-2024, RezzedUp and Contributors <https://github.com/LeafCommunity/ConcreteMixer>
+ * Copyright © 2022-2025, RezzedUp and Contributors <https://github.com/LeafCommunity/ConcreteMixer>
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -13,8 +13,9 @@ import community.leaf.eventful.bukkit.ListenerOrder;
 import community.leaf.eventful.bukkit.annotations.CancelledEvents;
 import community.leaf.eventful.bukkit.annotations.EventListener;
 import community.leaf.survival.concretemixer.metrics.TransformationsPerHour;
+import community.leaf.survival.concretemixer.util.folia.FoliaRunnable;
+import community.leaf.survival.concretemixer.util.folia.SchedulerUtils;
 import community.leaf.survival.concretemixer.util.internal.ConcreteDebug;
-import community.leaf.tasks.TaskContext;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -37,7 +38,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 public class CauldronPowderDropListener implements Listener {
-	private final Map<UUID, TaskContext<BukkitTask>> transformationTasksByItemUuid = new HashMap<>();
+	private final Map<UUID, FoliaRunnable> transformationTasksByItemUuid = new HashMap<>();
 	
 	private final ConcreteMixerPlugin plugin;
 	private final TransformationsPerHour counter;
@@ -117,20 +118,15 @@ public class CauldronPowderDropListener implements Listener {
 	}
 	
 	private boolean cancelExistingTransformation(Item item) {
-		@NullOr TaskContext<BukkitTask> task =
+		@NullOr FoliaRunnable runnable =
 			transformationTasksByItemUuid.remove(item.getUniqueId());
 		
-		if (task != null) {
-			task.cancel();
+		if (runnable != null) {
+			runnable.cancel();
 			return true;
 		}
 		
 		return false;
-	}
-	
-	private void cancel(Item item, TaskContext<BukkitTask> task) {
-		transformationTasksByItemUuid.remove(item.getUniqueId());
-		task.cancel();
 	}
 	
 	private @NullOr Entity entity(@NullOr UUID uuid) {
@@ -144,113 +140,120 @@ public class CauldronPowderDropListener implements Listener {
 		}
 		
 		IterationCounter iterations = new IterationCounter();
-		
 		transformationTasksByItemUuid.put(
 			item.getUniqueId(),
-			plugin.sync().delay(2).ticks().every(2).ticks().run(task ->
+			SchedulerUtils.runTaskTimer(item.getLocation(), new FoliaRunnable()
 			{
-				Block cauldron = item.getLocation().getBlock();
-				Material material = item.getItemStack().getType();
-				
-				// Outside the cauldron, dropping in ... (or not)
-				if (cauldron.getType() != Material.WATER_CAULDRON) {
-					iterations.outside++;
-					
-					// Took too long to drop in, might not even be a cauldron nearby for all we know
-					if (iterations.outside > 20) {
-						cancel(item, task);
-					}
-					
-					return;
+				private void cancel(Item item) {
+					transformationTasksByItemUuid.remove(item.getUniqueId());
+					cancel();
 				}
-				
-				// Inside the cauldron
-				iterations.inside++;
-				boolean lowerWaterLevel = plugin.config().getOrDefault(Config.LOWER_WATER_LEVEL);
-				
-				// Check if player is allowed to use this specific cauldron
-				// (only if water level gets lowered, since that could be considered griefing)
-				if (lowerWaterLevel && entity(item.getThrower()) instanceof Player player) {
-					if (!plugin.permissions().canAccessCauldron(player, cauldron)) {
-						cancel(item, task);
+
+				@Override
+				public void run() {
+					Block cauldron = item.getLocation().getBlock();
+					Material material = item.getItemStack().getType();
+
+					// Outside the cauldron, dropping in ... (or not)
+					if (cauldron.getType() != Material.WATER_CAULDRON) {
+						iterations.outside++;
+
+						// Took too long to drop in, might not even be a cauldron nearby for all we know
+						if (iterations.outside > 20) {
+							cancel(item);
+						}
+
 						return;
 					}
-				}
-				
-				// TODO: more sophisticated merging
-				// Attempt to merge item stacks
-				if (experimentalItemMerging && item.getItemStack().getAmount() == 1) {
-					for (Entity nearby : item.getNearbyEntities(0.5, 0.5, 0.5)) {
-						if (!(nearby instanceof Item cooking)) {
-							continue;
+
+					// Inside the cauldron
+					iterations.inside++;
+					boolean lowerWaterLevel = plugin.config().getOrDefault(Config.LOWER_WATER_LEVEL);
+
+					// Check if player is allowed to use this specific cauldron
+					// (only if water level gets lowered, since that could be considered griefing)
+					if (lowerWaterLevel && entity(item.getThrower()) instanceof Player player) {
+						if (!plugin.permissions().canAccessCauldron(player, cauldron)) {
+							cancel(item);
+							return;
 						}
-						if (!transformationTasksByItemUuid.containsKey(cooking.getUniqueId())) {
-							continue;
+					}
+
+					// TODO: more sophisticated merging
+					// Attempt to merge item stacks
+					if (experimentalItemMerging && item.getItemStack().getAmount() == 1) {
+						for (Entity nearby : item.getNearbyEntities(0.5, 0.5, 0.5)) {
+							if (!(nearby instanceof Item cooking)) {
+								continue;
+							}
+							if (!transformationTasksByItemUuid.containsKey(cooking.getUniqueId())) {
+								continue;
+							}
+							if (!Objects.equals(item.getThrower(), cooking.getThrower())) {
+								continue;
+							}
+
+							ItemStack cooked = cooking.getItemStack();
+							if (cooked.getAmount() >= 64 || cooked.getType() != material) {
+								continue;
+							}
+							if (plugin.events().call(new ItemMergeEvent(item, cooking)).isCancelled()) {
+								continue; // merge cancelled, try another neighbor
+							}
+
+							cooked.setAmount(cooked.getAmount() + 1);
+							item.remove();
+
+							cancel(item);
+							return;
 						}
-						if (!Objects.equals(item.getThrower(), cooking.getThrower())) {
-							continue;
-						}
-						
-						ItemStack cooked = cooking.getItemStack();
-						if (cooked.getAmount() >= 64 || cooked.getType() != material) {
-							continue;
-						}
-						if (plugin.events().call(new ItemMergeEvent(item, cooking)).isCancelled()) {
-							continue; // merge cancelled, try another neighbor
-						}
-						
-						cooked.setAmount(cooked.getAmount() + 1);
-						item.remove();
-						
-						cancel(item, task);
+					}
+
+					if (iterations.inside == 1) {
+						item.setPickupDelay(40);
+						plugin.effects().cauldronSplashSound(item.getLocation());
+					}
+
+					if (iterations.inside < 15) {
+						plugin.effects().cauldronSplashParticles(cauldron);
 						return;
 					}
+
+					// Done with this task... it's finally time to transform the powder!
+					cancel(item);
+
+					@NullOr Concrete concrete = Concrete.ofPowder(material).orElse(null);
+					if (concrete == null) {
+						return;
+					}
+
+					ItemStack stack = item.getItemStack();
+					stack.setType(concrete.concrete());
+					item.setItemStack(stack);
+
+					item.setVelocity(new Vector(0, 0.3, 0));
+					item.setPickupDelay(10);
+
+					plugin.effects().concreteTransform(cauldron);
+					counter.transformed(stack.getAmount());
+
+					if (!lowerWaterLevel) {
+						return;
+					}
+					if (!(cauldron.getBlockData() instanceof Levelled levelled)) {
+						return;
+					}
+
+					int level = levelled.getLevel() - 1;
+
+					if (level <= 0) {
+						cauldron.setType(Material.CAULDRON);
+					} else {
+						levelled.setLevel(level);
+						cauldron.setBlockData(levelled);
+					}
 				}
-				
-				if (iterations.inside == 1) {
-					item.setPickupDelay(40);
-					plugin.effects().cauldronSplashSound(item.getLocation());
-				}
-				
-				 if (iterations.inside < 15) {
-					plugin.effects().cauldronSplashParticles(cauldron);
-					return;
-				}
-				
-				// Done with this task... it's finally time to transform the powder!
-				cancel(item, task);
-				
-				@NullOr Concrete concrete = Concrete.ofPowder(material).orElse(null);
-				if (concrete == null) {
-					return;
-				}
-				
-				ItemStack stack = item.getItemStack();
-				stack.setType(concrete.concrete());
-				item.setItemStack(stack);
-				
-				item.setVelocity(new Vector(0, 0.3, 0));
-				item.setPickupDelay(10);
-				
-				plugin.effects().concreteTransform(cauldron);
-				counter.transformed(stack.getAmount());
-				
-				if (!lowerWaterLevel) {
-					return;
-				}
-				if (!(cauldron.getBlockData() instanceof Levelled levelled)) {
-					return;
-				}
-				
-				int level = levelled.getLevel() - 1;
-				
-				if (level <= 0) {
-					cauldron.setType(Material.CAULDRON);
-				} else {
-					levelled.setLevel(level);
-					cauldron.setBlockData(levelled);
-				}
-			})
+			}, 2, 2)
 		);
 	}
 	

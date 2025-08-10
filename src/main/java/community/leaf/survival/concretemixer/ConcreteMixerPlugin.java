@@ -1,5 +1,5 @@
 /*
- * Copyright © 2022-2024, RezzedUp and Contributors <https://github.com/LeafCommunity/ConcreteMixer>
+ * Copyright © 2022-2025, RezzedUp and Contributors <https://github.com/LeafCommunity/ConcreteMixer>
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -11,7 +11,7 @@ import com.github.zafarkhaja.semver.Version;
 import community.leaf.eventful.bukkit.BukkitEventSource;
 import community.leaf.survival.concretemixer.hooks.HookHandler;
 import community.leaf.survival.concretemixer.metrics.TransformationsPerHour;
-import community.leaf.tasks.bukkit.BukkitTaskSource;
+import community.leaf.survival.concretemixer.util.folia.SchedulerUtils;
 import org.bstats.bukkit.Metrics;
 import org.bstats.charts.SingleLineChart;
 import org.bukkit.command.PluginCommand;
@@ -21,7 +21,9 @@ import pl.tlinkowski.annotation.basic.NullOr;
 
 import java.nio.file.Path;
 
-public class ConcreteMixerPlugin extends JavaPlugin implements BukkitEventSource, BukkitTaskSource {
+public class ConcreteMixerPlugin extends JavaPlugin implements BukkitEventSource {
+	public static boolean usingFolia = false;
+
 	private @NullOr Version version;
 	private @NullOr Path directory;
 	private @NullOr Config config;
@@ -29,6 +31,17 @@ public class ConcreteMixerPlugin extends JavaPlugin implements BukkitEventSource
 	private @NullOr HookHandler hooks;
 	private @NullOr PermissionHandler permissions;
 	private @NullOr UpdateChecker updates;
+
+	@Override
+	public void onLoad() {
+		try {
+			Class.forName("io.papermc.paper.threadedregions.scheduler.RegionScheduler");
+			usingFolia = true;
+		} catch (ClassNotFoundException e) {
+			usingFolia = false;
+		}
+		SchedulerUtils.plugin = this;
+	}
 	
 	@Override
 	public void onEnable() {
