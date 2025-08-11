@@ -22,8 +22,9 @@ import pl.tlinkowski.annotation.basic.NullOr;
 import java.nio.file.Path;
 
 public class ConcreteMixerPlugin extends JavaPlugin implements BukkitEventSource {
-	public static boolean usingFolia = false;
+	private boolean usingFolia = false;
 
+	private @NullOr SchedulerUtils scheduler;
 	private @NullOr Version version;
 	private @NullOr Path directory;
 	private @NullOr Config config;
@@ -40,7 +41,7 @@ public class ConcreteMixerPlugin extends JavaPlugin implements BukkitEventSource
 		} catch (ClassNotFoundException e) {
 			usingFolia = false;
 		}
-		SchedulerUtils.plugin = this;
+		scheduler = new SchedulerUtils(this);
 	}
 	
 	@Override
@@ -81,6 +82,14 @@ public class ConcreteMixerPlugin extends JavaPlugin implements BukkitEventSource
 	@Override
 	public Plugin plugin() {
 		return this;
+	}
+
+	public boolean isFolia() {
+		return usingFolia;
+	}
+
+	public SchedulerUtils getScheduler() {
+		return scheduler;
 	}
 	
 	public Version version() {

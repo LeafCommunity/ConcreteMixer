@@ -17,7 +17,6 @@ import community.leaf.evergreen.bukkit.versions.MinecraftVersion;
 import community.leaf.survival.concretemixer.util.Strings;
 import community.leaf.survival.concretemixer.util.Versions;
 import community.leaf.survival.concretemixer.util.folia.FoliaRunnable;
-import community.leaf.survival.concretemixer.util.folia.SchedulerUtils;
 import net.md_5.bungee.api.ChatColor;
 import pl.tlinkowski.annotation.basic.NullOr;
 
@@ -97,7 +96,7 @@ public class UpdateChecker {
 						checkForUpdates();
 					}
 				};
-				SchedulerUtils.runTaskTimerAsynchronously(runnable, 10, duration);
+				plugin.getScheduler().runTaskTimerAsynchronously(runnable, 10, duration);
 			}
 		} else {
 			latestAvailableVersion = null;
@@ -173,7 +172,7 @@ public class UpdateChecker {
 		} catch (Exception ignored) {
 		}
 
-		SchedulerUtils.runTaskAsynchronously(this::notifyConsoleIfUpdateAvailable);
+		plugin.getScheduler().runTaskAsynchronously(this::notifyConsoleIfUpdateAvailable);
 	}
 	
 	private void print(String text) {

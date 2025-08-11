@@ -14,7 +14,6 @@ import community.leaf.eventful.bukkit.annotations.CancelledEvents;
 import community.leaf.eventful.bukkit.annotations.EventListener;
 import community.leaf.survival.concretemixer.metrics.TransformationsPerHour;
 import community.leaf.survival.concretemixer.util.folia.FoliaRunnable;
-import community.leaf.survival.concretemixer.util.folia.SchedulerUtils;
 import community.leaf.survival.concretemixer.util.internal.ConcreteDebug;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -28,7 +27,6 @@ import org.bukkit.event.block.CauldronLevelChangeEvent;
 import org.bukkit.event.entity.ItemMergeEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 import pl.tlinkowski.annotation.basic.NullOr;
 
@@ -142,7 +140,7 @@ public class CauldronPowderDropListener implements Listener {
 		IterationCounter iterations = new IterationCounter();
 		transformationTasksByItemUuid.put(
 			item.getUniqueId(),
-			SchedulerUtils.runTaskTimer(item.getLocation(), new FoliaRunnable()
+			plugin.getScheduler().runTaskTimer(item.getLocation(), new FoliaRunnable()
 			{
 				private void cancel(Item item) {
 					transformationTasksByItemUuid.remove(item.getUniqueId());
